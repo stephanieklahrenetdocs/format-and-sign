@@ -64,6 +64,16 @@
     );
   }
 
+  function alreadyFormattedAbove(body, boundary) {
+    var marked = body.querySelectorAll(".fs-mine");
+    for (var i = 0; i < marked.length; i++) {
+      if (!boundary) return true;
+      if (marked[i].contains(boundary)) return true;
+      if (boundary.compareDocumentPosition(marked[i]) & 2 /* PRECEDING */) return true;
+    }
+    return false;
+  }
+
   function isBlock(el) {
     return el && el.nodeType === 1 && /^(DIV|P|LI|TD|H[1-6])$/.test(el.tagName);
   }
@@ -174,11 +184,13 @@
   function transform(html, doc) {
     doc = doc || new DOMParser().parseFromString(html, "text/html");
     var body = doc.body;
-    if (body.querySelector(".fs-mine")) {
+    var boundary = findBoundary(body);
+    // Only the new message counts: a quoted earlier email that was formatted
+    // also carries the fs-mine marker, and must not block this one.
+    if (alreadyFormattedAbove(body, boundary)) {
       return { html: html, addedSignature: false, alreadyFormatted: true };
     }
 
-    var boundary = findBoundary(body);
     var range = doc.createRange();
     range.setStart(body, 0);
     if (boundary) range.setEndBefore(boundary); else range.setEnd(body, body.childNodes.length);
