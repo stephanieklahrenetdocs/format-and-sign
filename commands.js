@@ -1,6 +1,9 @@
 /* global Office, FormatAndSign, ND_LOGO_B64, INC_LOGO_B64 */
 
+var FS_VERSION = "v4";
+
 function notify(item, type, message) {
+  message = message + " [" + FS_VERSION + "]";
   try {
     item.notificationMessages.replaceAsync("formatAndSign", {
       type: type,

@@ -5,7 +5,7 @@
            xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
            xsi:type="MailApp">
   <Id>6b1f3c2e-8a4d-4e7b-9c51-2f0d7a9e4b13</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.4.0</Version>
   <ProviderName>Stephanie Klahre</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Format and Sign"/>
@@ -78,7 +78,7 @@
         <bt:Image id="Icon.80" DefaultValue="https://stephanieklahrenetdocs.github.io/format-and-sign/assets/icon-80.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="Commands.Url" DefaultValue="https://stephanieklahrenetdocs.github.io/format-and-sign/commands.html"/>
+        <bt:Url id="Commands.Url" DefaultValue="https://stephanieklahrenetdocs.github.io/format-and-sign/commands.html?v=4"/>
       </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="GroupLabel" DefaultValue="Format and Sign"/>
