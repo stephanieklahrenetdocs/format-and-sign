@@ -14,6 +14,35 @@ function notify(item, type, message) {
   } catch (e) { /* ignore */ }
 }
 
+/*
+ * Signature config from the manifest URL, for people other than the default:
+ *   commands.html?v=4&n=Jane%20Doe&l=Senior%20Consultant&l=Team%20%7C%20NetDocuments
+ *     &c=O%3A%20801-000-0000&c=Address&e=jane.doe%40netdocuments.com&nd=1&inc=1
+ * n = name (bold line), l = lines under the name (repeat), c = contact lines
+ * (repeat), e = email (only used to recognize a typed signature),
+ * nd / inc = 0 to leave out the NetDocuments or Inc. 5000 logo.
+ * No n parameter means the default signature.
+ */
+function readConfig() {
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var name = params.get("n");
+    if (!name) return null;
+    return {
+      name: name,
+      lines: params.getAll("l"),
+      contact: params.getAll("c"),
+      email: params.get("e") || "",
+      ndLogo: params.get("nd") !== "0",
+      incLogo: params.get("inc") !== "0"
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+var FS_CONFIG = readConfig();
+
 function promisify(fn) {
   return new Promise(function (resolve, reject) {
     fn(function (result) {
@@ -37,7 +66,7 @@ function formatAndSign(event) {
 
   promisify(function (cb) { item.body.getAsync(Office.CoercionType.Html, cb); })
     .then(function (html) {
-      var result = FormatAndSign.transform(html);
+      var result = FormatAndSign.transform(html, null, FS_CONFIG);
       if (result.alreadyFormatted) {
         notify(item, "informationalMessage", "This message is already formatted and signed.");
         return null;
@@ -46,8 +75,10 @@ function formatAndSign(event) {
       if (result.addedSignature) {
         attachmentsStep = promisify(function (cb) { item.getAttachmentsAsync(cb); })
           .then(function (existing) {
-            return ensureInlineImage(item, existing, FormatAndSign.ND_CID, ND_LOGO_B64)
-              .then(function () { return ensureInlineImage(item, existing, FormatAndSign.INC_CID, INC_LOGO_B64); });
+            var nd = result.ndLogo ? ensureInlineImage(item, existing, FormatAndSign.ND_CID, ND_LOGO_B64) : Promise.resolve();
+            return nd.then(function () {
+              return result.incLogo ? ensureInlineImage(item, existing, FormatAndSign.INC_CID, INC_LOGO_B64) : null;
+            });
           });
       }
       return attachmentsStep.then(function () {
