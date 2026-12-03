@@ -9,6 +9,15 @@
   var INC_CID = "fs-inc5000.png";
   var SIG_MARKER = "AI Value & Services | NetDocuments";
   var CLOSINGS = /^(sincerely|best regards|kind regards|warm regards|regards|best|thank you|thanks|many thanks|cheers)\s*,?$/i;
+  // A typed (plain text) signature starts with her name, e.g. "Stephanie Klahre" or
+  // "Stephanie Klahre - Senior Legal Innovations Consultant, NetDocuments".
+  var NAME_LINE = /^stephanie(\s+klahre)?(?![\w.@])/i;
+  var SIG_HINTS = /(netdocuments|consultant|801-722-6654|executive parkway|stephanie\.klahre@)/i;
+  var MAX_TYPED_SIG_CHARS = 600;
+
+  function norm(s) {
+    return (s || "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
+  }
 
   function p(text, bold) {
     var inner = bold ? "<b>" + text + "</b>" : text;
@@ -84,8 +93,83 @@
     }
   }
 
+  // The real signature carries the logos; a typed one is text only.
+  function hasRealSignature(wrapper) {
+    return wrapper.textContent.indexOf(SIG_MARKER) !== -1 && !!wrapper.querySelector("img");
+  }
+
+  function nearestBlock(node, wrapper) {
+    var el = node.parentNode;
+    while (el && el !== wrapper && !isBlock(el)) el = el.parentNode;
+    return el || wrapper;
+  }
+
+  // Removes empty text, <br> and empty blocks from the end of an element, recursively.
+  function trimTrailing(el) {
+    var last = el.lastChild;
+    while (last) {
+      if (last.nodeType === 3 && !norm(last.nodeValue)) { el.removeChild(last); }
+      else if (last.nodeType === 1 && last.tagName === "BR") { el.removeChild(last); }
+      else if (last.nodeType === 1 && !norm(last.textContent) && !last.querySelector("img,table")) { el.removeChild(last); }
+      else if (last.nodeType === 1) { trimTrailing(last); break; }
+      else break;
+      last = el.lastChild;
+    }
+  }
+
   /**
-   * Returns { html, addedSignature, alreadyFormatted }.
+   * Finds a typed signature (her name, optionally followed by title, company,
+   * phone, address) at the end of her message and deletes it.
+   * Returns true when something was removed.
+   */
+  function removeTypedSignature(wrapper, closing) {
+    var doc = wrapper.ownerDocument;
+    var walker = doc.createTreeWalker(wrapper, 4 /* SHOW_TEXT */, null);
+    var n, nameNode = null;
+    while ((n = walker.nextNode())) {
+      if (NAME_LINE.test(norm(n.nodeValue))) nameNode = n; // keep last match
+    }
+    if (!nameNode) return false;
+
+    // Must come after the closing line ("Sincerely,") when there is one.
+    if (closing) {
+      var pos = closing.compareDocumentPosition(nameNode);
+      if (!(pos & 4 /* FOLLOWING */)) return false;
+    }
+
+    // Start the cut at the whole line that holds the name, not just the text node.
+    var start = nameNode;
+    var block = nearestBlock(nameNode, wrapper);
+    var nameText = norm(nameNode.nodeValue);
+    if (block !== wrapper && block !== closing && !block.contains(closing) &&
+        norm(block.textContent).indexOf(nameText) === 0) {
+      start = block;
+    } else {
+      while (start.parentNode && start.parentNode !== block &&
+             norm(start.parentNode.textContent).indexOf(nameText) === 0) {
+        start = start.parentNode;
+      }
+    }
+
+    var range = doc.createRange();
+    range.setStartBefore(start);
+    range.setEnd(wrapper, wrapper.childNodes.length);
+    var cut = norm(range.toString());
+    if (cut.length > MAX_TYPED_SIG_CHARS) return false;
+    // Without a closing line, only cut when it clearly looks like a signature.
+    if (!closing && !SIG_HINTS.test(cut)) return false;
+    // With a closing line, a bare "Stephanie" or a signature block is fine;
+    // anything else after the name must look like signature content.
+    var rest = norm(cut.replace(NAME_LINE, ""));
+    if (rest && !SIG_HINTS.test(rest)) return false;
+
+    range.deleteContents();
+    trimTrailing(wrapper);
+    return true;
+  }
+
+  /**
+   * Returns { html, addedSignature, replacedTypedSignature, alreadyFormatted }.
    */
   function transform(html, doc) {
     doc = doc || new DOMParser().parseFromString(html, "text/html");
@@ -106,12 +190,14 @@
     wrapper.appendChild(mine);
 
     var addedSignature = false;
-    if (wrapper.textContent.indexOf(SIG_MARKER) === -1) {
+    var replacedTypedSignature = false;
+    if (!hasRealSignature(wrapper)) {
+      var closing = findClosing(wrapper);
+      replacedTypedSignature = removeTypedSignature(wrapper, closing);
       stripTrailingBreaks(wrapper);
       var tmp = doc.createElement("div");
       tmp.innerHTML = signatureHtml();
       var sig = tmp.firstChild;
-      var closing = findClosing(wrapper);
       if (closing && closing.parentNode) {
         closing.parentNode.insertBefore(sig, closing.nextSibling);
       } else {
@@ -123,7 +209,12 @@
     // Space between the signature and the quoted thread.
     if (boundary) wrapper.appendChild(doc.createElement("br"));
     body.insertBefore(wrapper, body.firstChild);
-    return { html: doc.documentElement.outerHTML, addedSignature: addedSignature, alreadyFormatted: false };
+    return {
+      html: doc.documentElement.outerHTML,
+      addedSignature: addedSignature,
+      replacedTypedSignature: replacedTypedSignature,
+      alreadyFormatted: false
+    };
   }
 
   root.FormatAndSign = { transform: transform, ND_CID: ND_CID, INC_CID: INC_CID };

@@ -52,8 +52,10 @@ function formatAndSign(event) {
           item.body.setAsync(result.html, { coercionType: Office.CoercionType.Html }, cb);
         });
       }).then(function () {
-        notify(item, "informationalMessage",
-          result.addedSignature ? "Formatted in Aptos and signature added." : "Formatted in Aptos (signature was already there).");
+        var msg = !result.addedSignature ? "Formatted in Aptos (signature was already there)."
+          : result.replacedTypedSignature ? "Formatted in Aptos and typed signature replaced with your signature."
+          : "Formatted in Aptos and signature added.";
+        notify(item, "informationalMessage", msg);
       });
     })
     .catch(function (err) {
